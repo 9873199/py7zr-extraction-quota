@@ -191,6 +191,7 @@ class MemIO:
     def __init__(self, fname: str, factory: WriterFactory):
         self._buf: Py7zIO | None = None
         self._closed = True
+        self._io_closed = False
         self.fname = fname
         self.factory = factory
 
@@ -233,6 +234,9 @@ class MemIO:
 
     def close(self) -> None:
         self._closed = True
+        if self._io_closed:
+            return
+        self._io_closed = True
         if self._buf is not None:
             # The rewind exists so that seekable factory products (e.g.
             # BytesIOFactory) can be read back after extraction.  A non-seekable

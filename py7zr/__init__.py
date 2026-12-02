@@ -18,10 +18,15 @@
 #    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 from py7zr.exceptions import (
+    ArchiveError,
     Bad7zFile,
     DecompressionBombError,
     DecompressionError,
+    ExtractionQuotaError,
     PasswordRequired,
+    QuotaError,
+    QuotaExceededError,
+    QuotaLimitExceededError,
     UnsupportedCompressionMethodError,
 )
 from py7zr.io import Py7zIO, WriterFactory
@@ -50,6 +55,16 @@ from py7zr.properties import (
     PRESET_EXTREME,
 )
 from py7zr.py7zr import ArchiveInfo, FileInfo, SevenZipFile, is_7zfile, pack_7zarchive, unpack_7zarchive
+from py7zr.quota import (
+    ExtractionQuota,
+    ExtractionQuotaConfig,
+    ExtractionQuotaManager,
+    Quota,
+    QuotaConfig,
+    QuotaLimits,
+    QuotaManager,
+    QuotaStats,
+)
 from py7zr.version import __version__
 
 __copyright__ = "Copyright (C) 2019-2021 Hiroshi Miura"
@@ -63,13 +78,26 @@ __all__ = [
     "is_7zfile",
     "pack_7zarchive",
     "unpack_7zarchive",
+    "ArchiveError",
     "PasswordRequired",
     "UnsupportedCompressionMethodError",
     "Bad7zFile",
     "DecompressionBombError",
     "DecompressionError",
+    "QuotaExceededError",
+    "QuotaError",
+    "ExtractionQuotaError",
+    "QuotaLimitExceededError",
     "Py7zIO",
     "WriterFactory",
+    "Quota",
+    "QuotaLimits",
+    "QuotaStats",
+    "ExtractionQuota",
+    "QuotaManager",
+    "QuotaConfig",
+    "ExtractionQuotaManager",
+    "ExtractionQuotaConfig",
     "FILTER_LZMA",
     "FILTER_LZMA2",
     "FILTER_DELTA",

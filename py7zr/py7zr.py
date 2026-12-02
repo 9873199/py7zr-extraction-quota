@@ -39,7 +39,7 @@ import re
 import stat
 import sys
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from multiprocessing import Process
 from shutil import ReadError
@@ -55,10 +55,10 @@ from py7zr.exceptions import (
     AbsolutePathError,
     Bad7zFile,
     CrcError,
-    DecompressionBombError,
     DecompressionError,
     InternalError,
     PasswordRequired,
+    QuotaExceededError,
     UnsupportedCompressionMethodError,
 )
 from py7zr.helpers import (
@@ -74,6 +74,7 @@ from py7zr.helpers import (
 from py7zr.io import MemIO, NullIO, WriterFactory
 from py7zr.member import FILE_ATTRIBUTE_UNIX_EXTENSION, MemberType
 from py7zr.properties import DEFAULT_FILTERS, FILTER_DEFLATE64, MAGIC_7Z, get_default_blocksize, get_memory_limit
+from py7zr.quota import Quota, QuotaLimits, coerce_quota, validate_budget
 
 if TYPE_CHECKING:
     from typing_extensions import NotRequired
@@ -420,6 +421,22 @@ class SevenZipFile(contextlib.AbstractContextManager):
         on non-encrypted archives.
     :param max_extract_size: Upper bound on the total extracted data size
         in bytes. When the limit is exceeded, extraction stops with an error.
+    :param quota: Optional explicit extraction quota. May be a
+        :class:`py7zr.quota.Quota` runtime manager, a
+        :class:`py7zr.quota.QuotaLimits` configuration, a mapping with keys
+        ``max_member_bytes``/``max_total_bytes``/``max_decoded_bytes``, or a
+        ``(member, total, decoded)`` tuple. The three budgets limit,
+        respectively, bytes delivered to one output member, bytes delivered
+        to all members of the run, and cumulative decoded bytes (including
+        data discarded while skipping solid-archive predecessors).
+    :param max_member_bytes: Per-output-member byte budget; equivalent to
+        ``quota=QuotaLimits(max_member_bytes=...)``.
+    :param max_total_bytes: Whole-extraction delivered byte budget.
+    :param max_decoded_bytes: Cumulative decoded-byte budget.
+
+    All budgets are non-negative integers; ``0`` forbids producing any bytes and
+    ``bool`` values are rejected with :class:`TypeError`. A violation raises
+    :class:`py7zr.QuotaExceededError` carrying consumption statistics.
 
     **Attributes**
 
@@ -488,6 +505,13 @@ class SevenZipFile(contextlib.AbstractContextManager):
         blocksize: int | None = None,
         mp: bool = False,
         max_extract_size: int | None = None,
+        quota: Quota | QuotaLimits | Mapping[str, Any] | tuple[Any, ...] | None = None,
+        max_member_bytes: int | None = None,
+        max_total_bytes: int | None = None,
+        max_decoded_bytes: int | None = None,
+        max_member_size: int | None = None,
+        max_total_size: int | None = None,
+        max_decoded_size: int | None = None,
     ) -> None:
         # check invalid mode.
         if mode not in ("r", "w", "x", "a"):
@@ -496,6 +520,26 @@ class SevenZipFile(contextlib.AbstractContextManager):
         self.mp = mp
         self.password_protected = password is not None
         self.max_extract_size = max_extract_size
+        # ``*_size`` are aliases for the byte-named budgets; the explicit
+        # ``*_bytes`` form takes precedence when both are given.
+        max_member_bytes = max_member_bytes if max_member_bytes is not None else max_member_size
+        max_total_bytes = max_total_bytes if max_total_bytes is not None else max_total_size
+        max_decoded_bytes = max_decoded_bytes if max_decoded_bytes is not None else max_decoded_size
+        # Quota configuration is resolved per extraction in ``_extract`` so that
+        # ``extract()``/``extractall()`` can override it and each run gets fresh
+        # counters.  Validate the scalar budgets eagerly so a bad budget fails
+        # at construction time rather than halfway through an extraction.
+        validate_budget(max_member_bytes, "max_member_bytes")
+        validate_budget(max_total_bytes, "max_total_bytes")
+        validate_budget(max_decoded_bytes, "max_decoded_bytes")
+        if max_extract_size is not None:
+            validate_budget(max_extract_size, "max_extract_size")
+        self._quota_spec = quota
+        self._quota_kwargs: dict[str, int | None] = {
+            "max_member_bytes": max_member_bytes,
+            "max_total_bytes": max_total_bytes,
+            "max_decoded_bytes": max_decoded_bytes,
+        }
         if blocksize:
             self._block_size = blocksize
         else:
@@ -699,6 +743,13 @@ class SevenZipFile(contextlib.AbstractContextManager):
         callback: ExtractCallback | None = None,
         recursive: bool | None = False,
         writer_factory: WriterFactory | None = None,
+        quota: Quota | QuotaLimits | Mapping[str, Any] | tuple[Any, ...] | None = None,
+        max_member_bytes: int | None = None,
+        max_total_bytes: int | None = None,
+        max_decoded_bytes: int | None = None,
+        max_member_size: int | None = None,
+        max_total_size: int | None = None,
+        max_decoded_size: int | None = None,
     ) -> None:
         if callback is None:
             pass
@@ -707,6 +758,23 @@ class SevenZipFile(contextlib.AbstractContextManager):
             self.reporterd.start()
         else:
             raise ValueError("Callback specified is not an instance of subclass of py7zr.callbacks.ExtractCallback class")
+        # Resolve the per-run quota: an explicit argument wins over the
+        # constructor configuration; the legacy max_extract_size maps to the
+        # cumulative decoded budget.  A fresh manager is created for every run
+        # unless the caller supplied a Quota instance to own across runs.
+        member_bytes = max_member_bytes if max_member_bytes is not None else max_member_size
+        total_bytes = max_total_bytes if max_total_bytes is not None else max_total_size
+        decoded_bytes = max_decoded_bytes if max_decoded_bytes is not None else max_decoded_size
+        member_limit = member_bytes if member_bytes is not None else self._quota_kwargs["max_member_bytes"]
+        total_limit = total_bytes if total_bytes is not None else self._quota_kwargs["max_total_bytes"]
+        decoded_limit = decoded_bytes if decoded_bytes is not None else self._quota_kwargs["max_decoded_bytes"]
+        quota_manager = coerce_quota(
+            quota if quota is not None else self._quota_spec,
+            max_member_bytes=member_limit,
+            max_total_bytes=total_limit,
+            max_decoded_bytes=decoded_limit,
+            legacy_max_extract_size=self.max_extract_size,
+        )
         target_files: list[tuple[pathlib.Path, FileInfoDict]] = []
         target_dirs: list[pathlib.Path] = []
         if path is not None:
@@ -783,19 +851,33 @@ class SevenZipFile(contextlib.AbstractContextManager):
                     raise DecompressionError(f"Directory {target_dir} making fails on unknown condition.")
 
         self.worker.max_extract_size = self.max_extract_size
-        if callback is not None:
-            self.worker.extract(
-                self.fp,
-                path,
-                parallel=(not self.password_protected and not self._filePassed),
-                q=self.q,
-            )
-        else:
-            self.worker.extract(
-                self.fp,
-                path,
-                parallel=(not self.password_protected and not self._filePassed),
-            )
+        self.worker.quota = quota_manager
+        try:
+            if callback is not None:
+                self.worker.extract(
+                    self.fp,
+                    path,
+                    parallel=(not self.password_protected and not self._filePassed),
+                    q=self.q,
+                )
+            else:
+                self.worker.extract(
+                    self.fp,
+                    path,
+                    parallel=(not self.password_protected and not self._filePassed),
+                )
+        except Exception as exc:
+            # Quota aborts must release the outputs created for this run:
+            # factory products in particular rely on this because MemIO does
+            # not invoke the Py7zIO close hook from its exception __exit__.
+            # Disk files are already closed by their ``with`` blocks.  This
+            # cleanup never deletes anything, so files that existed in the
+            # target directory before extraction survive.  Other extraction
+            # failures (e.g. CrcError) keep the historical "close hook only
+            # fires for completed members" contract.
+            if isinstance(exc, QuotaExceededError):
+                self.worker.close_outputs()
+            raise
 
         self.q.put(("post", None, None))
         # early return when dict specified
@@ -1181,6 +1263,13 @@ class SevenZipFile(contextlib.AbstractContextManager):
         *,
         callback: ExtractCallback | None = None,
         factory: WriterFactory | None = None,
+        quota: Quota | QuotaLimits | Mapping[str, Any] | tuple[Any, ...] | None = None,
+        max_member_bytes: int | None = None,
+        max_total_bytes: int | None = None,
+        max_decoded_bytes: int | None = None,
+        max_member_size: int | None = None,
+        max_total_size: int | None = None,
+        max_decoded_size: int | None = None,
     ) -> None:
         """Extract all members from the archive.
 
@@ -1198,12 +1287,38 @@ class SevenZipFile(contextlib.AbstractContextManager):
             member data is written to objects created by the factory instead
             of to files, and directories are skipped. See
             :ref:`advanced_usage`.
+        :param quota: Optional :class:`~py7zr.quota.Quota` manager,
+            :class:`~py7zr.quota.QuotaLimits`, mapping, or
+            ``(member, total, decoded)`` tuple configuring the three explicit
+            byte budgets; overrides the ``quota``/``max_*_bytes`` arguments
+            given to the constructor for this extraction only.
+        :param max_member_bytes: Maximum bytes delivered to any single
+            member; ``0`` allows only empty members.
+        :param max_total_bytes: Maximum total bytes delivered to all members
+            of this extraction.
+        :param max_decoded_bytes: Maximum cumulative bytes decoded, including
+            data decoded and discarded while skipping solid-archive members.
         :raises PasswordRequired: If the archive is encrypted and no password
             was given.
-        :raises DecompressionBombError: If the extracted size exceeds
-            ``max_extract_size``.
+        :raises QuotaExceededError: If any configured byte quota is crossed
+            (a subclass of :class:`DecompressionBombError`); the exception
+            carries ``scope``, ``limit``, ``consumed``, ``requested``,
+            ``member`` and ``stats`` attributes.
+        :raises TypeError: If a budget is not a non-negative integer or is a
+            ``bool``.
         """
-        self._extract(path=path, callback=callback, writer_factory=factory)
+        self._extract(
+            path=path,
+            callback=callback,
+            writer_factory=factory,
+            quota=quota,
+            max_member_bytes=max_member_bytes,
+            max_total_bytes=max_total_bytes,
+            max_decoded_bytes=max_decoded_bytes,
+            max_member_size=max_member_size,
+            max_total_size=max_total_size,
+            max_decoded_size=max_decoded_size,
+        )
 
     def extract(
         self,
@@ -1213,6 +1328,13 @@ class SevenZipFile(contextlib.AbstractContextManager):
         *,
         callback: ExtractCallback | None = None,
         factory: WriterFactory | None = None,
+        quota: Quota | QuotaLimits | Mapping[str, Any] | tuple[Any, ...] | None = None,
+        max_member_bytes: int | None = None,
+        max_total_bytes: int | None = None,
+        max_decoded_bytes: int | None = None,
+        max_member_size: int | None = None,
+        max_total_size: int | None = None,
+        max_decoded_size: int | None = None,
     ) -> None:
         """Extract selected members from the archive.
 
@@ -1233,6 +1355,13 @@ class SevenZipFile(contextlib.AbstractContextManager):
             progress reports.
         :param factory: An optional :class:`WriterFactory`; see
             :meth:`extractall`.
+        :param quota: Optional explicit byte quota configuration; see
+            :meth:`extractall` for the accepted shapes and semantics.
+        :param max_member_bytes: Per-output-member byte budget.
+        :param max_total_bytes: Whole-extraction delivered byte budget.
+        :param max_decoded_bytes: Cumulative decoded-byte budget, which also
+            counts solid-archive predecessors decoded while reaching a
+            selected later member.
         :raises TypeError: If *targets* is not a collection or ``None``.
         """
         if not self._is_none_or_collection(targets):
@@ -1244,7 +1373,20 @@ class SevenZipFile(contextlib.AbstractContextManager):
         # This also matches the behavior of TarFile
         if targets is not None:
             targets = [remove_trailing_slash(target) for target in targets]
-        self._extract(path, targets, recursive=recursive, callback=callback, writer_factory=factory)
+        self._extract(
+            path,
+            targets,
+            recursive=recursive,
+            callback=callback,
+            writer_factory=factory,
+            quota=quota,
+            max_member_bytes=max_member_bytes,
+            max_total_bytes=max_total_bytes,
+            max_decoded_bytes=max_decoded_bytes,
+            max_member_size=max_member_size,
+            max_total_size=max_total_size,
+            max_decoded_size=max_decoded_size,
+        )
 
     def reporter(self, callback: ExtractCallback) -> None:
         """Forward progress events from the worker to *callback* (internal).
@@ -1594,10 +1736,33 @@ class Worker:
         self.last_file_index = len(self.files) - 1
         self.max_extract_size: int | None = None
         self._total_extracted: int = 0
+        # Per-run explicit quota enforcer; installed by SevenZipFile._extract.
+        # ``None`` preserves the unguarded behavior used by testzip()/reset().
+        self.quota: Quota | None = None
         if mp:
             self.concurrent: type[Thread | Process] = Process
         else:
             self.concurrent = Thread
+
+    def close_outputs(self) -> None:
+        """Close output objects created for the current extraction run.
+
+        Called when extraction raises, so caller-owned writer resources are
+        released.  Regular files opened through :class:`pathlib.Path` are
+        already closed by their ``with`` blocks; here we make sure factory
+        products wrapped in :class:`MemIO` get their ``close()`` hook even
+        though ``MemIO.__exit__`` skips it on failure.  ``MemIO.close`` is
+        idempotent, so outputs already closed after successful members are
+        not closed twice at the product level.  This method never deletes
+        files or directories.
+        """
+        for fileish in list(self.target_filepath.values()):
+            try:
+                if isinstance(fileish, MemIO):
+                    fileish.close()
+            except Exception:
+                # Cleanup failures must not mask the original extraction error.
+                pass
 
     def extract(
         self,
@@ -1746,7 +1911,18 @@ class Worker:
                 if not f.emptystream:
                     if f.is_junction and not isinstance(fileish, MemIO) and sys.platform == "win32":
                         with io.BytesIO() as ofp:
-                            self.decompress(fp, f.folder, ofp, f.uncompressed, f.compressed, src_end, q)
+                            self.decompress(
+                                fp,
+                                f.folder,
+                                ofp,
+                                f.uncompressed,
+                                f.compressed,
+                                src_end,
+                                q,
+                                member_id=f.id,
+                                member_name=f.filename,
+                                count_delivery=False,
+                            )
                             dst: str = ofp.read().decode("utf-8")
                             if is_path_valid(fileish.parent.joinpath(dst), path):
                                 # fileish.unlink(missing_ok=True) > py3.7
@@ -1758,7 +1934,18 @@ class Worker:
                                 raise Bad7zFile("Junction point out of target directory.")
                     elif f.is_symlink and not isinstance(fileish, MemIO):
                         with io.BytesIO() as omfp:
-                            self.decompress(fp, f.folder, omfp, f.uncompressed, f.compressed, src_end, q)
+                            self.decompress(
+                                fp,
+                                f.folder,
+                                omfp,
+                                f.uncompressed,
+                                f.compressed,
+                                src_end,
+                                q,
+                                member_id=f.id,
+                                member_name=f.filename,
+                                count_delivery=False,
+                            )
                             omfp.seek(0)
                             dst = omfp.read().decode("utf-8")
                             # check sym_target points inside an archive target?
@@ -1772,7 +1959,17 @@ class Worker:
                                 raise Bad7zFile("Symlink point out of target directory.")
                     else:
                         with fileish.open(mode="wb") as obfp:
-                            crc32 = self.decompress(fp, f.folder, obfp, f.uncompressed, f.compressed, src_end, q)
+                            crc32 = self.decompress(
+                                fp,
+                                f.folder,
+                                obfp,
+                                f.uncompressed,
+                                f.compressed,
+                                src_end,
+                                q,
+                                member_id=f.id,
+                                member_name=f.filename,
+                            )
                             if f.crc32 is not None and crc32 != f.crc32:
                                 raise CrcError(crc32, f.crc32, f.filename)
                 else:
@@ -1794,7 +1991,20 @@ class Worker:
         """
         for f in check_target:
             with NullIO() as ofp:
-                crc32 = self.decompress(fp, f.folder, ofp, f.uncompressed, f.compressed, src_end)
+                # These members are not delivered to any output (filtered out
+                # or skipped ahead of a target in a solid folder); their
+                # decoded bytes still consume the decoded-byte quota.
+                crc32 = self.decompress(
+                    fp,
+                    f.folder,
+                    ofp,
+                    f.uncompressed,
+                    f.compressed,
+                    src_end,
+                    member_id=f.id,
+                    member_name=f.filename,
+                    count_delivery=False,
+                )
             if f.crc32 is not None and crc32 != f.crc32:
                 raise CrcError(crc32, f.crc32, f.filename)
 
@@ -1807,6 +2017,9 @@ class Worker:
         compressed_size: int | None,
         src_end: int,
         q: queue.Queue | None = None,
+        member_id: int | None = None,
+        member_name: str | None = None,
+        count_delivery: bool = True,
     ) -> int:
         """
         decompressor wrapper called from extract method.
@@ -1833,14 +2046,22 @@ class Worker:
             src_pos = fp.tell()
             tmp = decompressor.decompress(fp, min(out_remaining, max_block_size))
             if len(tmp) > 0:
-                if self.max_extract_size is not None:
-                    self._total_extracted += len(tmp)
-                    if self._total_extracted > self.max_extract_size:
-                        raise DecompressionBombError(
-                            f"Extraction aborted: decompressed size {self._total_extracted} "
-                            f"exceeds limit of {self.max_extract_size} bytes"
-                        )
+                chunk_len = len(tmp)
+                # Budget 3: every byte the decoder actually produces counts,
+                # including chunks decoded for filtered/skipped solid members
+                # (those calls pass count_delivery=False but still go through
+                # claim_decoded).  The check raises before the chunk is written.
+                if self.quota is not None:
+                    self.quota.claim_decoded(chunk_len, member_id=member_id, member_name=member_name)
                 out_remaining -= len(tmp)
+                # Budgets 1 and 2: per-member and whole-run delivered bytes.
+                # This is the single write choke point shared by plain file
+                # output, custom WriterFactory products (via MemIO), and the
+                # temporary buffers used for links; the claim is atomic and
+                # happens immediately before fq.write, so an over-budget
+                # chunk is never handed to the destination.
+                if count_delivery and self.quota is not None:
+                    self.quota.claim_delivery(member_id, member_name, chunk_len)
                 fq.write(tmp)
                 crc32 = calculate_crc32(tmp, crc32)
             elif fp.tell() == src_pos:

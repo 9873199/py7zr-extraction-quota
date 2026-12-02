@@ -35,6 +35,84 @@ An archive can be extracted only once per open. To extract again from the same
 first, or reopen the archive.
 
 
+.. _extraction-quota-usage:
+
+Extraction quotas (compression-bomb protection)
+================================================
+
+The sizes declared in a 7z header describe the archive metadata and must not
+be treated as a safe boundary: a small archive can decode into a very large
+payload, and a solid archive decodes (and discards) every member preceding a
+selected last member.  py7zr therefore provides three independent byte
+budgets that are counted from the actual decoded chunks and the actual
+``write`` calls:
+
+``max_member_bytes``
+    Maximum number of bytes delivered to any single output member.  All
+    ``write`` calls of one member accumulate on the same counter, so a member
+    split into many chunks cannot reset the limit.
+``max_total_bytes``
+    Maximum number of bytes delivered to all members of one extraction run.
+    Plain directory output and custom :class:`~py7zr.WriterFactory` products
+    pass through the same check.
+``max_decoded_bytes``
+    Maximum cumulative number of bytes produced by the decoder.  This includes
+    bytes decoded for members that are filtered out or skipped while walking a
+    solid folder to reach a later target; those bytes are discarded but still
+    consume the budget.
+
+Every budget is a non-negative integer or ``None`` (unlimited).  A budget of
+``0`` forbids producing any bytes of that kind (empty members still succeed),
+and ``bool`` values are rejected with :class:`TypeError` because ``True`` is an
+``int`` subclass.  When a chunk would cross a budget,
+:class:`~py7zr.QuotaExceededError` (a subclass of
+:class:`~py7zr.DecompressionBombError`) is raised *before* the offending
+``write``.  The exception carries stable statistics: ``scope`` (``"member"``,
+``"total"`` or ``"decoded"``), ``limit``, ``consumed``, ``requested``,
+``member`` and a :class:`~py7zr.QuotaStats` snapshot (``decoded_bytes``,
+``delivered_bytes`` and per-member ``member_bytes``).
+
+Quotas can be configured on the archive or per extraction call:
+
+.. code-block:: python
+
+    from py7zr import Quota, QuotaLimits, QuotaExceededError, SevenZipFile
+
+    # Constructor defaults for every extract/extractall call on this handle.
+    with SevenZipFile(
+        'untrusted.7z',
+        max_member_bytes=10 * 1024 * 1024,   # 10 MiB per member
+        max_total_bytes=100 * 1024 * 1024,   # 100 MiB delivered in total
+        max_decoded_bytes=200 * 1024 * 1024,  # incl. solid skip decode
+    ) as archive:
+        try:
+            archive.extractall(path='out')
+        except QuotaExceededError as exc:
+            print(exc.scope, exc.limit, exc.consumed, exc.requested, exc.member)
+            print(exc.stats.as_dict())
+
+    # Per-call configuration; a Quota manager may be inspected after the run
+    # and is shared atomically by the parallel folder workers.
+    quota = Quota(
+        limits=QuotaLimits(
+            max_member_bytes=1_000_000,
+            max_total_bytes=10_000_000,
+            max_decoded_bytes=50_000_000,
+        )
+    )
+    with SevenZipFile('untrusted.7z') as archive:
+        archive.extract(targets=['last.txt'], factory=my_factory, quota=quota)
+    print(quota.stats)
+
+You may also pass a mapping or a ``(member, total, decoded)`` tuple as
+``quota=``.  The legacy ``max_extract_size`` constructor argument keeps working
+and is equivalent to setting ``max_decoded_bytes``.  On a quota failure py7zr
+closes the outputs it opened for the run (including factory products); it
+never deletes files that already existed in the target directory.  Reopening
+the archive (or calling :meth:`~py7zr.SevenZipFile.reset`) starts with fresh
+counters.
+
+
 .. _stream-7z-content:
 
 Stream 7z content

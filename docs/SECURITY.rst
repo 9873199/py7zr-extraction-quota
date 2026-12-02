@@ -39,9 +39,15 @@ Archive metadata attacking the parser
     can declare an arbitrary number of files, folders, coders or streams. Any count used
     to size a list or drive a loop must be validated before it is used.
 
-Out of scope: the decompressed *size* of archive members, which a caller bounds with the
-``max_extract_size`` argument to ``SevenZipFile``; and archives the caller has already
-chosen to trust.
+The decompressed *size* of archive members is bounded by the explicit extraction
+quotas described in :ref:`extraction-quota-usage` (``max_member_bytes``,
+``max_total_bytes`` and ``max_decoded_bytes``, configurable via the ``quota``
+argument or the matching ``SevenZipFile`` keyword arguments); the legacy
+``max_extract_size`` argument maps to the cumulative decoded budget. These
+checks count actual decoder output and writes rather than header metadata, so
+they cover compression amplification and the decoded-and-discarded members of
+solid archives. Archives the caller has already chosen to trust are out of
+scope.
 
 
 Hardening in the header parser

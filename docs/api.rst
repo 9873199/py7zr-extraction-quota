@@ -75,6 +75,26 @@ I/O Interfaces
    :members:
 
 
+.. _extraction-quotas:
+
+Extraction Quotas
+=================
+
+Explicit byte budgets protect against compression bombs; unlike header
+metadata sizes, the quotas are enforced on the actual decoder output and on
+the writes handed to destination objects.  See :ref:`advanced_usage` for
+examples and the semantics of the three budgets.
+
+.. autoclass:: py7zr.QuotaLimits
+   :members:
+
+.. autoclass:: py7zr.Quota
+   :members:
+
+.. autoclass:: py7zr.QuotaStats
+   :members:
+
+
 Exceptions
 ==========
 
@@ -87,6 +107,9 @@ Exceptions
 .. autoexception:: py7zr.DecompressionError
 
 .. autoexception:: py7zr.DecompressionBombError
+
+.. autoexception:: py7zr.QuotaExceededError
+   :members:
 
 
 .. _api-constants:

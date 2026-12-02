@@ -86,6 +86,69 @@ class DecompressionBombError(ArchiveError):
     pass
 
 
+class QuotaExceededError(DecompressionBombError):
+    """Raised when an extraction crosses one of the explicit byte quotas.
+
+    The quota check happens on every decoded chunk and *before* the chunk is
+    handed to the destination writer, so the violating bytes are never
+    written. The exception carries stable, machine-readable consumption
+    statistics:
+
+    Attributes:
+        scope: Which budget was violated. One of ``"member"`` (a single output
+            member), ``"total"`` (bytes delivered for the whole extraction), or
+            ``"decoded"`` (cumulative bytes produced by the decoder, including
+            data decoded and discarded while skipping members of a solid
+            archive).
+        limit: The configured budget in bytes (``None`` when no limit was set
+            for that scope).
+        consumed: Bytes already accounted against the violated budget before
+            the offending chunk.
+        requested: Size in bytes of the chunk that would cross the budget.
+        member: Archive member name associated with the chunk, when known.
+        stats: A :class:`py7zr.quota.QuotaStats` snapshot taken at the point
+            of failure.
+    """
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        scope: str = "",
+        limit: int | None = None,
+        consumed: int = 0,
+        requested: int = 0,
+        member: str | None = None,
+        stats: Any = None,
+    ) -> None:
+        if message is None:
+            target = f" for member {member!r}" if member else ""
+            message = (
+                f"Extraction quota exceeded ({scope}): {consumed} bytes already accounted, "
+                f"chunk of {requested} bytes would exceed limit of {limit} bytes{target}"
+            )
+        super().__init__(message)
+        self.scope: str = scope
+        # ``kind`` is a friendly alias for ``scope``.
+        self.kind: str = scope
+        self.limit: int | None = limit
+        self.consumed: int = consumed
+        # Aliases for callers that prefer ``used``/``allowed`` terminology.
+        self.used: int = consumed
+        self.allowed: int | None = limit
+        self.requested: int = requested
+        self.member: str | None = member
+        # ``filename`` mirrors the attribute used by CrcError.
+        self.filename: str | None = member
+        self.stats: Any = stats
+
+
+#: Alternative stable names for the quota violation exception.
+QuotaError = QuotaExceededError
+ExtractionQuotaError = QuotaExceededError
+QuotaLimitExceededError = QuotaExceededError
+
+
 class AbsolutePathError(Exception):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
