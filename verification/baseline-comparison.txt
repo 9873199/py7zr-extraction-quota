@@ -1,0 +1,331 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+___________________________ test_concurrent_futures ___________________________
+
+tmp_path = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test_concurrent_futures0')
+
+    @pytest.mark.timeout(360)
+    @pytest.mark.remote_data
+    def test_concurrent_futures(tmp_path):
+        def download_and_extract(ar, path):
+            archive = path.joinpath(ar[0])
+            try:
+                resp = urlopen(ar[1])
+                with open(archive, "wb") as fd:
+                    while True:
+                        chunk = resp.read(8196)
+                        if not chunk:
+                            break
+                        fd.write(chunk)
+                szf = py7zr.SevenZipFile(archive)
+                szf.extractall(path=path)
+                szf.close()
+            except Exception:
+                exc = sys.exc_info()
+                logging.error("Caught error: %s" % exc[1])
+                return False
+            return True
+    
+        with concurrent.futures.ThreadPoolExecutor() as texec:
+            tasks = [texec.submit(download_and_extract, ar, tmp_path) for ar in archives]
+            for task in concurrent.futures.as_completed(tasks):
+                if not task.result():
+>                   raise Exception("Failed to extract.")
+E                   Exception: Failed to extract.
+
+tests\test_concurrent.py:87: Exception
+------------------------------ Captured log call ------------------------------
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "130.225.254.116" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "150.65.7.130" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "169.229.200.70" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "145.220.21.40" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "77.86.162.2" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "104.18.13.149" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "104.18.11.31" (allowed: "127.0.0.1,::1").
+ERROR    root:test_concurrent.py:79 Caught error: A test tried to use socket.socket.connect() with host "57.155.223.240" (allowed: "127.0.0.1,::1").
+_____________________ test_register_unpack_archive_error ______________________
+
+register_shutil_unpack_format = None
+tmp_path = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test_register_unpack_archive_e0')
+
+    @pytest.mark.api
+    def test_register_unpack_archive_error(register_shutil_unpack_format, tmp_path):
+        with tempfile.NamedTemporaryFile(suffix=".7z") as f, pytest.raises(shutil.ReadError):
+>           shutil.unpack_archive(f.name, str(tmp_path))
+
+tests\test_extract.py:444: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\shutil.py:1432: in unpack_archive
+    func(filename, extract_dir, **kwargs)
+py7zr\py7zr.py:1546: in unpack_7zarchive
+    if not is_7zfile(archive):
+           ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+file = 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\tmpnj3n65zl.7z'
+
+    def is_7zfile(file: SupportsReadAndSeek | IO[bytes] | str | os.PathLike[str]) -> bool:
+        """Return ``True`` if *file* is a 7z archive, based on its magic number.
+    
+        :param file: A path, or a binary file object supporting ``read`` and
+            ``seek``.
+        :return: ``True`` for a 7z archive. ``False`` otherwise, including when
+            the path does not exist.
+        :raises TypeError: If *file* is neither a path nor a file object.
+        """
+        if hasattr(file, "read") and hasattr(file, "seek"):
+            return SevenZipFile._check_7zfile(file)  # type: ignore
+    
+        try:
+            if isinstance(file, str):
+>               with open(file, mode="rb") as fp:
+                     ^^^^^^^^^^^^^^^^^^^^^
+E               PermissionError: [Errno 13] Permission denied: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\tmpnj3n65zl.7z'
+
+py7zr\py7zr.py:1512: PermissionError
+_________________________ test_extract_longpath_file __________________________
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6/HP.Framework.Extensions.ScanCapture/Assets/Arrow.png/Arrow.png')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files\\WindowsApps\\AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6\\HP.Framework.Extensions.ScanCapture\\Assets\\Arrow.png\\Arrow.png'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...owsApps/AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6/HP.Framework.Extensions.ScanCapture/Assets/Arrow.png')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files\\WindowsApps\\AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6\\HP.Framework.Extensions.ScanCapture\\Assets\\Arrow.png'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...Files/WindowsApps/AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6/HP.Framework.Extensions.ScanCapture/Assets')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files\\WindowsApps\\AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6\\HP.Framework.Extensions.ScanCapture\\Assets'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...rogram Files/WindowsApps/AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6/HP.Framework.Extensions.ScanCapture')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files\\WindowsApps\\AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6\\HP.Framework.Extensions.ScanCapture'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...20-04-09_23-40-44/Suspicious Files/Program Files/WindowsApps/AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files\\WindowsApps\\AD2F1837.HPPrinterControl_110.1.671.0_x64__v10z8vjag6ke6'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...0920R1_2020-04-09_23-40-44 (1)/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44/Suspicious Files/Program Files/WindowsApps')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files\\WindowsApps'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test..._Spectre-v040920R1_2020-04-09_23-40-44 (1)/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44/Suspicious Files/Program Files')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files\\Program Files'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...ownloads/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44/Suspicious Files')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 3] 系统找不到指定的路径。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44\\Suspicious Files'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...rs/AnthonyRabon/Downloads/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44')
+mode = 511, parents = True, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 206] 文件名或扩展名太长。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test_extract_longpath_file0')
+
+    @pytest.mark.files
+    def test_extract_longpath_file(tmp_path):
+        with py7zr.SevenZipFile(testdata_path.joinpath("longpath.7z").open("rb")) as archive:
+>           archive.extractall(path=tmp_path)
+
+tests\test_extract.py:600: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+py7zr\py7zr.py:1206: in extractall
+    self._extract(path=path, callback=callback, writer_factory=factory)
+py7zr\py7zr.py:794: in _extract
+    self.worker.extract(
+py7zr\py7zr.py:1634: in extract
+    self.extract_single(
+py7zr\py7zr.py:1706: in extract_single
+    raise e
+py7zr\py7zr.py:1703: in extract_single
+    self._extract_single(fp, files, path, src_end, q, skip_notarget)
+py7zr\py7zr.py:1745: in _extract_single
+    fileish.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1015: in mkdir
+    self.parent.mkdir(parents=True, exist_ok=True)
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1016: in mkdir
+    self.mkdir(mode, parents=False, exist_ok=exist_ok)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('D:/hc/userFeedback/cache/midnight30-20261203-r1/verification/12848/baseline-comparison-r1/tmp/pytest/test...rs/AnthonyRabon/Downloads/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)/CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44')
+mode = 511, parents = False, exist_ok = True
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileNotFoundError: [WinError 206] 文件名或扩展名太长。: 'D:\\hc\\userFeedback\\cache\\midnight30-20261203-r1\\verification\\12848\\baseline-comparison-r1\\tmp\\pytest\\test_extract_longpath_file0\\Users\\AnthonyRabon\\Downloads\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44 (1)\\CJ_WS_Spectre-v040920R1_2020-04-09_23-40-44'
+
+C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\pathlib\__init__.py:1011: FileNotFoundError
+============================== warnings summary ===============================
+..\..\..\..\preparation\12848\venv\Lib\site-packages\_pytest\config\__init__.py:1636
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\_pytest\config\__init__.py:1636: PytestConfigWarning: Unknown config option: timeout
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+tests\test_concurrent.py:61
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\verification\12848\baseline-mp-r1\source\tests\test_concurrent.py:61: PytestUnknownMarkWarning: Unknown pytest.mark.timeout - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.timeout(360)
+
+tests\test_concurrent.py:62
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\verification\12848\baseline-mp-r1\source\tests\test_concurrent.py:62: PytestUnknownMarkWarning: Unknown pytest.mark.remote_data - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.remote_data
+
+tests\test_concurrent.py:90
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\verification\12848\baseline-mp-r1\source\tests\test_concurrent.py:90: PytestUnknownMarkWarning: Unknown pytest.mark.timeout - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.timeout(180)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "130.225.254.116" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "150.65.7.130" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "169.229.200.70" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "145.220.21.40" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "77.86.162.2" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "104.18.13.149" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "104.18.11.31" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+tests/test_concurrent.py::test_concurrent_futures
+  D:\hc\userFeedback\cache\midnight30-20261203-r1\preparation\12848\venv\Lib\site-packages\pytest_socket\__init__.py:365: UserWarning: A test tried to use socket.socket.connect() with host "57.155.223.240" (allowed: "127.0.0.1,::1").
+    raise SocketConnectBlockedError(allowed_list, host)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_concurrent.py::test_concurrent_futures - Exception: Failed ...
+FAILED tests/test_extract.py::test_register_unpack_archive_error - Permission...
+FAILED tests/test_extract.py::test_extract_longpath_file - FileNotFoundError:...
+3 failed, 12 warnings in 1.35s

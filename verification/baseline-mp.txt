@@ -1,0 +1,2 @@
+{"mp": false, "limit": null, "error": null, "output_bytes": 192, "sizes": [64, 64, 64]}
+{"mp": true, "limit": null, "error": "TypeError: cannot pickle '_thread.lock' object", "output_bytes": 0, "sizes": []}
